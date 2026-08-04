@@ -580,40 +580,40 @@ unregistered at config time (never used); the cycle is =cohere-dark= →
   (require 'aaron-cos-commands)
 #+end_src
 
-** agent-shell (OpenCode)
-#+begin_src emacs-lisp :tangle yes
-  (use-package agent-shell
-    :ensure t
-    :config
-    (setq agent-shell-preferred-agent-config
-          (agent-shell-opencode-make-agent-config)))
+** Audio recording (aaron-record)
+Multi-mode audio recording via =scripts/record.sh=. Three modes: meeting
+(system audio + mic), capture (system audio only), dictate (mic only).
+See =cos/kb/meeting-recording.md= for the full architecture.
 
-  ;; SPC $ a — agent-shell submenu
-  (spacemacs/declare-prefix "$ a" "agent-shell")
+| Key     | Action                                          |
+|---------+-------------------------------------------------|
+| SPC R m | Start meeting recording (or prompt stop action) |
+| SPC R c | Start capture recording (or prompt stop action) |
+| SPC R d | Start dictation recording (or prompt stop)      |
+| SPC R R | DWIM: start meeting (or prompt stop)            |
+| SPC R e | End + transcribe to disk                         |
+| SPC R k | Kill/discard recording                           |
+| SPC R b | End + transcribe + open in buffer (async)       |
+| SPC R y | End + transcribe + yank at point (async)        |
+| SPC R p | Same as y (Vim-brain alias)                     |
+
+#+begin_src emacs-lisp :tangle yes
+  (add-to-list 'load-path "~/.spacemacs.d/elisp/aaron-record/")
+  (require 'aaron-record)
+
   (spacemacs/set-leader-keys
-    "$ a n" #'agent-shell-new-shell        ; new session
-    "$ a a" #'agent-shell                  ; open/resume current
-    "$ a o" #'agent-shell-other-buffer     ; switch to other agent buffer
-    "$ a r" #'agent-shell-resume-session   ; resume a past session
-    "$ a s" #'agent-shell-search-history   ; search session history
-    "$ a f" #'agent-shell-fork             ; fork current session
-    "$ a i" #'agent-shell-interrupt        ; interrupt running agent
-    "$ a t" #'agent-shell-toggle           ; toggle visibility
-    "$ a l" #'agent-shell-view-acp-logs    ; view ACP logs
-    "$ a R" #'agent-shell-restart)         ; restart agent
+    "R m" #'aaron/record-meeting
+    "R c" #'aaron/record-capture
+    "R d" #'aaron/record-dictate
+    "R R" #'aaron/record-dwim
+    "R e" #'aaron/record-end
+    "R k" #'aaron/record-kill
+    "R b" #'aaron/record-end-and-buffer
+    "R y" #'aaron/record-yank
+    "R p" #'aaron/record-paste)
 
   (which-key-add-key-based-replacements
-    "SPC $ a"   "agent-shell"
-    "SPC $ a n" "new-shell"
-    "SPC $ a a" "open/resume"
-    "SPC $ a o" "other-buffer"
-    "SPC $ a r" "resume-session"
-    "SPC $ a s" "search-history"
-    "SPC $ a f" "fork"
-    "SPC $ a i" "interrupt"
-    "SPC $ a t" "toggle"
-    "SPC $ a l" "view-logs"
-    "SPC $ a R" "restart")
+    "SPC R" "record")
 #+end_src
 
 ** CIDER fixes
@@ -643,10 +643,21 @@ GPTEL agent support
     :config (gptel-agent-update))
 #+end_src
 
-** python3 in org-babel
+** uv run python in org-babel
 #+begin_src emacs-lisp :tangle yes
     (with-eval-after-load 'ob-python
-      (setq org-babel-python-command "python3"))
+      (setq org-babel-python-command "uv run python"))
+#+end_src
+
+** gcloud/bq use uv's Python
+The Cloud SDK (=bq=, =gcloud=) defaults to the system Python 3.9, which
+prints a "no longer supported" warning that lands in org-babel results.
+Point =CLOUDSDK_PYTHON= at uv's Python 3.13 instead.
+#+begin_src emacs-lisp :tangle yes
+  (when (executable-find "uv")
+    (let ((py (string-trim (shell-command-to-string "uv python find 3.13"))))
+      (when (and (not (string-empty-p py)) (file-executable-p py))
+        (setenv "CLOUDSDK_PYTHON" py))))
 #+end_src
 
 ** Silence per-file auto-save recovery prompts

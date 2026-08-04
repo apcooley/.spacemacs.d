@@ -40,6 +40,8 @@ This function should only modify configuration layer settings."
      ;; Uncomment some layer names and press `SPC f e R' (Vim style) or
      ;; `M-m f e R' (Emacs style) to install them.
      ;; ----------------------------------------------------------------
+     (agent-shell :variables
+                  agent-shell-session-strategy 'prompt)
      (auto-completion :variables
                       auto-completion-return-key-behavior nil
                       auto-completion-tab-key-behavior 'complete
@@ -75,7 +77,9 @@ This function should only modify configuration layer settings."
              python-backend 'lsp
              python-lsp-server 'pyright
              python-formatter 'black
-             python-enable-tools '(uv))
+             python-enable-tools '(uv)
+             python-auto-set-local-pyenv-version nil
+             python-virtualenv-management 'pet)
      scala
      (shell :variables
             shell-default-height 30
@@ -97,7 +101,6 @@ This function should only modify configuration layer settings."
      treemacs
      windows-scripts
      (xclipboard :variables xclipboard-enable-cliphist t)
-     agent-shell
      )
 
 
@@ -283,7 +286,7 @@ It should only modify the values of Spacemacs settings."
    ;; a non-negative integer (pixel size), or a floating-point (point size).
    ;; Point size is recommended, because it's device independent. (default 10.0)
    dotspacemacs-default-font '("Fira Code"
-                               :size 18.0
+                               :size 16.0
                                :weight normal
                                :width normal)
 
@@ -331,7 +334,7 @@ It should only modify the values of Spacemacs settings."
 
    ;; If non-nil then the last auto saved layouts are resumed automatically upon
    ;; start. (default nil)
-   dotspacemacs-auto-resume-layouts t
+   dotspacemacs-auto-resume-layouts nil
 
    ;; If non-nil, auto-generate layout name when creating new layouts. Only has
    ;; effect when using the "jump to layout by number" commands. (default nil)
@@ -480,7 +483,10 @@ It should only modify the values of Spacemacs settings."
    ;;   :size-limit-kb 1000)
    ;; When used in a plist, `visual' takes precedence over `relative'.
    ;; (default nil)
-   dotspacemacs-line-numbers 'visual
+   dotspacemacs-line-numbers '(:visual t
+                                       :enabled-for-modes prog-mode
+                                       text-mode
+                                       agent-shell-mode)
 
    ;; Code folding method. Possible values are `evil', `origami' and `vimish'.
    ;; (default 'evil)
@@ -728,7 +734,13 @@ This function is called at the very end of Spacemacs initialization."
          volatile-highlights web-beautify web-mode wfnames which-key
          white-sand-theme winum with-editor writeroom-mode ws-butler xterm-color
          yaml yaml-mode yapfify yasnippet yasnippet-snippets zen-and-art-theme
-         zenburn-theme zonokai-emacs)))
+         zenburn-theme zonokai-emacs))
+   '(safe-local-variable-values
+     '((python-shell-interpreter-args . "-i")
+       (python-shell-interpreter
+        . "/Users/aaron.cooley/source/eda/.venv/bin/python3")
+       (javascript-backend . tide) (javascript-backend . tern)
+       (javascript-backend . lsp))))
   (custom-set-faces
    ;; custom-set-faces was added by Custom.
    ;; If you edit it by hand, you could mess it up, so be careful.

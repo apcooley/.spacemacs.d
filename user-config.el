@@ -428,6 +428,23 @@
 (add-to-list 'load-path (expand-file-name "~/org/my-org/cos"))
 (require 'aaron-cos-commands)
 
+(add-to-list 'load-path "~/.spacemacs.d/elisp/aaron-record/")
+(require 'aaron-record)
+
+(spacemacs/set-leader-keys
+  "R m" #'aaron/record-meeting
+  "R c" #'aaron/record-capture
+  "R d" #'aaron/record-dictate
+  "R R" #'aaron/record-dwim
+  "R e" #'aaron/record-end
+  "R k" #'aaron/record-kill
+  "R b" #'aaron/record-end-and-buffer
+  "R y" #'aaron/record-yank
+  "R p" #'aaron/record-paste)
+
+(which-key-add-key-based-replacements
+  "SPC R" "record")
+
 (with-eval-after-load 'cider
   ;; Just the project name in REPL buffer like *clj:my-project*
   (setq cider-session-name-template "clj:%p"))
@@ -446,7 +463,12 @@
   :config (gptel-agent-update))
 
 (with-eval-after-load 'ob-python
-  (setq org-babel-python-command "python3"))
+(setq org-babel-python-command "uv run python"))
+
+(when (executable-find "uv")
+  (let ((py (string-trim (shell-command-to-string "uv python find 3.13"))))
+    (when (and (not (string-empty-p py)) (file-executable-p py))
+      (setenv "CLOUDSDK_PYTHON" py))))
 
 (setq auto-save-query nil)
 
