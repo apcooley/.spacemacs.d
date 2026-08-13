@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "spacemacs_d",
+  "project_id": "1db95111-6aae-4da5-a27a-274cd2b44165"
+}
