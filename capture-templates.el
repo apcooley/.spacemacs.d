@@ -22,7 +22,7 @@
          "* %?\n\n%x")
         ("i" "Idea" entry (file+headline ,(expand-file-name "cohere.org" org-directory) "Ideas")
          "* %?\n%t")
-        ("l" "Log" entry (file+datetree ,(expand-file-name "log.org" org-directory))
+        ("l" "Log" entry (file+olp+datetree ,(expand-file-name "log.org" org-directory))
          "* %^{Title}\n:PROPERTIES:\n:ID: %(org-id-new)\n:END:\n%?"
          :clock-in t :clock-resume t)))
 

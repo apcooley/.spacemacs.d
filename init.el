@@ -32,7 +32,8 @@ This function should only modify configuration layer settings."
 
    ;; List of configuration layers to load.
    dotspacemacs-configuration-layers
-   '(toml
+   '(typescript
+     toml
      yaml
      csv
      ;; ----------------------------------------------------------------
@@ -112,7 +113,7 @@ This function should only modify configuration layer settings."
    ;; `dotspacemacs/user-config'. To use a local version of a package, use the
    ;; `:location' property: '(your-package :location "~/path/to/your-package/")
    ;; Also include the dependencies as they will not be resolved automatically.
-   dotspacemacs-additional-packages '(emmet-mode ox-reveal vega-view org-superstar beancount pet org-ql ob-mermaid)
+   dotspacemacs-additional-packages '(ligature markdown-preview-mode ox-reveal vega-view org-superstar beancount org-ql ob-mermaid)
 
    ;; A list of packages that cannot be updated.
    dotspacemacs-frozen-packages '()
@@ -286,7 +287,7 @@ It should only modify the values of Spacemacs settings."
    ;; a non-negative integer (pixel size), or a floating-point (point size).
    ;; Point size is recommended, because it's device independent. (default 10.0)
    dotspacemacs-default-font '("Fira Code"
-                               :size 16.0
+                               :size 14.0
                                :weight normal
                                :width normal)
 
@@ -667,13 +668,13 @@ This function is called at the very end of Spacemacs initialization."
      '((agenda . " %i %-12:c%?-12t%-6e %s ") (todo . " %i %-12:c")
        (tags . " %i %-12:c") (search . " %i %-12:c")))
    '(package-selected-packages
-     '(a ac-ispell ace-jump-helm-line ace-link ace-window acp afternoon-theme
-         aggressive-indent alect-themes all-the-icons ample-theme ample-zen-theme
-         anti-zenburn-theme apropospriate-theme auto-compile auto-complete
-         auto-highlight-symbol auto-yasnippet autothemer badwolf-theme
-         birds-of-paradise-plus-theme blacken bmx-mode browse-at-remote
-         bubbleberry-theme busybee-theme centered-cursor-mode cfrs
-         cherry-blossom-theme chocolate-theme cider cider-eval-sexp-fu
+     '(a ac-ispell ace-jump-helm-line ace-link ace-window acp add-node-modules-path
+         afternoon-theme aggressive-indent alect-themes all-the-icons ample-theme
+         ample-zen-theme anti-zenburn-theme apropospriate-theme auto-compile
+         auto-complete auto-highlight-symbol auto-yasnippet autothemer
+         badwolf-theme birds-of-paradise-plus-theme blacken bmx-mode
+         browse-at-remote bubbleberry-theme busybee-theme centered-cursor-mode
+         cfrs cherry-blossom-theme chocolate-theme cider cider-eval-sexp-fu
          clean-aindent-mode clojure-mode clojure-snippets closql clues-theme
          code-cells code-review color-theme-sanityinc-solarized
          color-theme-sanityinc-tomorrow column-enforce-mode company-anaconda
@@ -693,14 +694,14 @@ This function is called at the very end of Spacemacs initialization."
          flycheck-package flycheck-pos-tip forge fsharp-mode fuzzy gandalf-theme
          ggtags gh-md ghub git-commit git-gutter-fringe git-link git-messenger
          git-modes git-timemachine gitignore-templates gnuplot golden-ratio
-         google-translate gotham-theme gptel gptel-agent grandshell-theme
+         google-translate gotham-theme gptel gptel-agent grandshell-theme grizzl
          groovy-imports groovy-mode gruber-darker-theme gruvbox-theme haml-mode
          hc-zenburn-theme helm helm-ag helm-c-yasnippet helm-cider helm-company
          helm-css-scss helm-descbinds helm-git-grep helm-ls-git helm-lsp helm-make
          helm-mode-manager helm-org helm-org-rifle helm-projectile helm-purpose
          helm-pydoc helm-swoop helm-themes helm-xref hemisu-theme heroku-theme
          hide-comnt highlight-indentation highlight-numbers highlight-parentheses
-         hl-todo holy-mode htmlize hungry-delete hybrid-mode importmagic
+         hl-todo holy-mode htmlize hungry-delete hybrid-mode import-js importmagic
          indent-guide info+ inkpot-theme inspector ir-black-theme ivy jazz-theme
          jbeans-theme kaolin-themes ligature light-soap-theme link-hint
          live-py-mode lorem-ipsum lsp-mode lsp-origami lsp-pyright lsp-python-ms
@@ -729,8 +730,8 @@ This function is called at the very end of Spacemacs initialization."
          term-cursor terminal-here toc-org toml-mode toxi-theme transient treemacs
          treemacs-evil treemacs-icons-dired treemacs-magit treemacs-persp
          treemacs-projectile treepy twilight-anti-bright-theme
-         twilight-bright-theme twilight-theme ujelly-theme underwater-theme
-         undo-tree unfill uuidgen vi-tilde-fringe vim-powerline
+         twilight-bright-theme twilight-theme typescript-mode ujelly-theme
+         underwater-theme undo-tree unfill uuidgen vi-tilde-fringe vim-powerline
          volatile-highlights web-beautify web-mode wfnames which-key
          white-sand-theme winum with-editor writeroom-mode ws-butler xterm-color
          yaml yaml-mode yapfify yasnippet yasnippet-snippets zen-and-art-theme
@@ -746,7 +747,6 @@ This function is called at the very end of Spacemacs initialization."
    ;; If you edit it by hand, you could mess it up, so be careful.
    ;; Your init file should contain only one such instance.
    ;; If there is more than one, they won't work right.
-   '(default ((t (:background nil))))
    '(line-number ((t (:inherit fixed-pitch :height 1.0))))
    '(line-number-current-line ((t (:inherit fixed-pitch :height 1.0))))
    '(linum ((t (:inherit fixed-pitch :height 1.0))))

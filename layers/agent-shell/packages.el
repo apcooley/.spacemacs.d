@@ -22,13 +22,19 @@ github-copilot, llm-client, openai, whisper layers). agent-shell
 takes the `a' sub-prefix."
   (use-package agent-shell
     :config
+    (setq agent-shell-opencode-environment
+           (agent-shell-make-environment-variables
+            "OPENCODE_DB" "opencode.db"))
     (setq agent-shell-preferred-agent-config
           (agent-shell-opencode-make-agent-config))
+    (setq agent-shell-session-restore-verbosity 'full)
 
     (spacemacs/declare-prefix "$ a" "agent-shell")
 
     (spacemacs/set-leader-keys
       "$ a n" #'agent-shell/new-shell
+      "$ a N" #'agent-shell/new-shell-other-window
+      "$ a d" #'agent-shell/new-shell-with-session-picker
       "$ a a" #'agent-shell
       "$ a o" #'agent-shell-other-buffer
       "$ a r" #'agent-shell-resume-session
@@ -48,12 +54,14 @@ takes the `a' sub-prefix."
       "$ a g" #'agent-shell-goto-last-interaction
       "$ a L" #'agent-shell-toggle-logging
       "$ a V" #'agent-shell-version
-      "$ a q" #'agent-shell-queue-request
-      "$ a Q" #'agent-shell-remove-pending-request)
+      "$ a q" #'agent-shell-prompt-queue
+      "$ a Q" #'agent-shell-prompt-queue-remove)
 
     (which-key-add-key-based-replacements
       "SPC $ a"   "agent-shell"
       "SPC $ a n" "new-shell"
+      "SPC $ a N" "new-shell-other-window"
+      "SPC $ a d" "new-shell-dialog"
       "SPC $ a a" "open/resume"
       "SPC $ a o" "other-buffer"
       "SPC $ a r" "resume-session"
@@ -73,8 +81,8 @@ takes the `a' sub-prefix."
       "SPC $ a g" "goto-last-interaction"
       "SPC $ a L" "toggle-logging"
       "SPC $ a V" "version"
-      "SPC $ a q" "queue-request"
-      "SPC $ a Q" "remove-pending-request")
+      "SPC $ a q" "prompt-queue"
+      "SPC $ a Q" "prompt-queue-remove")
 
     ;; Clear stale major-mode bindings before (re)declaring prefixes.
     ;; 's' was a command (set-session-config-option), now a send prefix.
@@ -117,8 +125,8 @@ takes the `a' sub-prefix."
       "d t" #'agent-shell-open-transcript
       "d r" #'agent-shell-reset-logs
       "d u" #'agent-shell-show-usage
-      "q" #'agent-shell-queue-request
-      "Q" #'agent-shell-remove-pending-request)
+      "q" #'agent-shell-prompt-queue
+      "Q" #'agent-shell-prompt-queue-remove)
 
     (which-key-add-major-mode-key-based-replacements 'agent-shell-mode
       "?"   "help-menu"
@@ -150,7 +158,7 @@ takes the `a' sub-prefix."
       "d t" "transcript"
       "d r" "reset-logs"
       "d u" "show-usage"
-      "q"   "queue-request"
-      "Q"   "remove-pending-request")))
+      "q"   "prompt-queue"
+      "Q"   "prompt-queue-remove")))
 
 ;;; packages.el ends here

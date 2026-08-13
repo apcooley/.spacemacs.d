@@ -67,7 +67,6 @@ fire — the effect shows up in source blocks, code, and any monospace face.
 
 #+begin_src emacs-lisp :tangle yes
   (use-package ligature
-    :ensure t
     :config
     (ligature-set-ligatures
      't
@@ -141,7 +140,6 @@ Auto-detect python venv and select the right executable
 #+begin_src emacs-lisp :tangle yes
   ;; sql lsp-mode
   (use-package lsp-mode
-    :ensure t
     :config
     (setq lsp-sqls-server '("sql-language-server" "up" "--method" "stdio")))
 #+end_src
@@ -169,7 +167,6 @@ overridden =SPC m c P= keybinding below.
 
 #+begin_src emacs-lisp :tangle yes
   (use-package markdown-preview-mode
-    :ensure t
     :after markdown-mode
     :commands (markdown-preview-mode markdown-preview-open-browser)
     :config
@@ -298,7 +295,6 @@ overridden =SPC m c P= keybinding below.
     (add-hook 'org-mode-hook #'variable-pitch-mode)
 
     (use-package org-superstar
-      :ensure t
       :after org
       :hook (org-mode . org-superstar-mode)
       :config
@@ -416,7 +412,6 @@ overridden =SPC m c P= keybinding below.
     (add-to-list 'org-babel-tangle-lang-exts '("clojure" . "clj"))
 
     (setq org-src-window-setup 'split-window-right
-          org-enable-reveal-js-support t
           org-insert-heading-respect-content t
           org-startup-indented t
           org-directory (file-truename my/org-home)
@@ -702,7 +697,7 @@ Saving this file (or ~user-config.org~) tangles both ~capture-templates.el~ and
            "* %?\n\n%x")
           ("i" "Idea" entry (file+headline ,(expand-file-name "cohere.org" org-directory) "Ideas")
            "* %?\n%t")
-          ("l" "Log" entry (file+datetree ,(expand-file-name "log.org" org-directory))
+          ("l" "Log" entry (file+olp+datetree ,(expand-file-name "log.org" org-directory))
            "* %^{Title}\n:PROPERTIES:\n:ID: %(org-id-new)\n:END:\n%?"
            :clock-in t :clock-resume t)))
 

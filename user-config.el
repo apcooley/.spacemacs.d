@@ -4,7 +4,6 @@
                                  (kill-buffer))))
 
 (use-package ligature
-  :ensure t
   :config
   (ligature-set-ligatures
    't
@@ -54,7 +53,6 @@
 
 ;; sql lsp-mode
 (use-package lsp-mode
-  :ensure t
   :config
   (setq lsp-sqls-server '("sql-language-server" "up" "--method" "stdio")))
 
@@ -65,7 +63,6 @@
 (add-to-list 'auto-mode-alist '("\\.Rmd\\'" . markdown-mode))
 
 (use-package markdown-preview-mode
-  :ensure t
   :after markdown-mode
   :commands (markdown-preview-mode markdown-preview-open-browser)
   :config
@@ -176,7 +173,6 @@
   (add-hook 'org-mode-hook #'variable-pitch-mode)
 
   (use-package org-superstar
-    :ensure t
     :after org
     :hook (org-mode . org-superstar-mode)
     :config
@@ -294,7 +290,6 @@
   (add-to-list 'org-babel-tangle-lang-exts '("clojure" . "clj"))
 
   (setq org-src-window-setup 'split-window-right
-        org-enable-reveal-js-support t
         org-insert-heading-respect-content t
         org-startup-indented t
         org-directory (file-truename my/org-home)
@@ -463,7 +458,7 @@
   :config (gptel-agent-update))
 
 (with-eval-after-load 'ob-python
-(setq org-babel-python-command "uv run python"))
+  (setq org-babel-python-command "uv run python"))
 
 (when (executable-find "uv")
   (let ((py (string-trim (shell-command-to-string "uv python find 3.13"))))
