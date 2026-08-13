@@ -28,7 +28,7 @@ takes the `a' sub-prefix."
     (spacemacs/declare-prefix "$ a" "agent-shell")
 
     (spacemacs/set-leader-keys
-      "$ a n" #'agent-shell-new-shell
+      "$ a n" #'agent-shell/new-shell
       "$ a a" #'agent-shell
       "$ a o" #'agent-shell-other-buffer
       "$ a r" #'agent-shell-resume-session
