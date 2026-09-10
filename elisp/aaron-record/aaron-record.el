@@ -5,23 +5,30 @@
 
 ;;; Commentary:
 ;;
-;; Emacs integration for scripts/record.sh — a multi-mode audio capture
-;; pipeline that records via ffmpeg + BlackHole and transcribes via Cohere
-;; Transcribe.
+;; Emacs integration for meeting audio capture with two backends.
 ;;
-;; Three modes:
-;;   --meeting   System audio + mic (default; for recording calls)
-;;   --capture   System audio only (for recording YouTube, etc.)
-;;   --dictate   Mic only (for voice notes / Karpathy-style rambles)
+;; Meeting mode (default) drives the Absalom recorder
+;; (~/source/absalom): channel-separated mic + system stems captured
+;; through FFmpeg with Apple Voice Processing echo cancellation on the
+;; mic by default, then transcribed via the `absalom transcribe` CLI
+;; into an attributed spliced transcript (channel-as-speaker:
+;; Aaron / Remote / Both). Stop is non-blocking; transcription runs
+;; async and reports via macOS notification on completion.
+;;
+;; Capture mode (system audio only) and dictate mode (mic only) still
+;; drive the vendored record pipeline (installed at
+;; ~/.radar/core/scripts/record by `radar install'; the legacy workspace
+;; scripts directory stays as a fallback), which also owns the plain-text
+;; transcripts in roam/sources/transcripts/.
 ;;
 ;; Keymap (SPC R):
-;;   SPC R m     Start meeting recording (or prompt stop if recording)
-;;   SPC R c     Start capture recording (or prompt stop)
-;;   SPC R d     Start dictation recording (or prompt stop)
+;;   SPC R m     Start meeting recording via Absalom (or prompt stop if recording)
+;;   SPC R c     Start capture recording, legacy (or prompt stop)
+;;   SPC R d     Start dictation recording, legacy (or prompt stop)
 ;;   SPC R R     DWIM: start meeting (or prompt stop)
 ;;   SPC R e     End + transcribe to disk (or "no recording" message)
 ;;   SPC R k     Kill/discard recording (or "no recording" message)
-;;   SPC R b     End + transcribe + open in buffer (async)
+;;   SPC R b     End + transcribe + open spliced transcript in buffer (async)
 ;;              (or open most recent transcript if not recording)
 ;;   SPC R y     End + transcribe + yank at point (async)
 ;;              (or yank most recent transcript if not recording)
@@ -37,35 +44,72 @@
 ;; ── Configuration ─────────────────────────────────────────────────────────────
 
 (defcustom aaron-record-script-dir
-  (expand-file-name "scripts"
-    (if (boundp 'my/org-home) my/org-home "~/org/my-org"))
-  "Directory containing record.sh."
+  (let* ((installed (expand-file-name "core/scripts/record" "~/.radar"))
+         (org-scripts (expand-file-name "org/my-org/scripts" "~"))
+         (candidates (list installed org-scripts
+                           (expand-file-name "scripts"
+                             (if (boundp 'my/org-home) my/org-home "~/.radar/workspace")))))
+    (or (cl-find-if
+         (lambda (dir)
+           (and (file-directory-p dir)
+                (file-exists-p (expand-file-name "record.sh" dir))))
+         candidates)
+        installed))
+  "Directory containing the record.sh pipeline.
+Checked in order: the radar-installed vendored pipeline at
+~/.radar/core/scripts/record, the legacy org scripts directory
+at ~/org/my-org/scripts (current home of record.sh), and the
+my/org-home based scripts directory as the last fallback."
   :type 'directory
   :group 'aaron-record)
 
 (defcustom aaron-record-transcripts-dir
   (expand-file-name "roam/sources/transcripts"
-    (if (boundp 'my/org-home) my/org-home "~/org/my-org"))
-  "Directory where transcripts are saved."
+    (if (boundp 'my/org-home) my/org-home "~/.radar/workspace"))
+  "Directory where legacy transcripts are saved."
   :type 'directory
   :group 'aaron-record)
 
 (defcustom aaron-record-skip-warning t
   "If non-nil, pass --skip-warning to record.sh (skip consent dialog).
-Aaron doesn't need the consent dialog when launching from Emacs.
 Set to nil if you want the consent warning for meeting recordings."
   :type 'boolean
   :group 'aaron-record)
 
 (defcustom aaron-record-pid-file "/tmp/meeting-record.pid"
-  "PID file used by record.sh to track recording state."
+  "PID file used by the legacy record.sh to track recording state."
   :type 'file
+  :group 'aaron-record)
+
+(defcustom aaron-absalom-bin
+  (expand-file-name ".venv/bin/absalom" "~/source/absalom")
+  "Path to the Absalom CLI."
+  :type 'file
+  :group 'aaron-record)
+
+(defcustom aaron-absalom-recordings-dir
+  (expand-file-name "~/.local/share/absalom/recordings")
+  "Directory where Absalom writes recording dirs."
+  :type 'directory
+  :group 'aaron-record)
+
+(defcustom aaron-absalom-secrets-file
+  (expand-file-name "~/.secrets/cohere-api-key")
+  "File holding the Cohere API key for transcription.
+Read into COHERE_API_KEY for the async transcribe process only; never logged."
+  :type 'file
+  :group 'aaron-record)
+
+(defcustom aaron-record-speaker-names
+  '(("aaron" . "Aaron") ("remote" . "Remote") ("overlap" . "Both"))
+  "Channel label to display name mapping passed to `absalom transcribe --names'."
+  :type '(alist :key-type string :value-type string)
   :group 'aaron-record)
 
 ;; ── State detection ───────────────────────────────────────────────────────────
 
-(defun aaron/record--active-p ()
-  "Return non-nil if a recording is currently in progress."
+(defun aaron/record--legacy-active-p ()
+  "Return non-nil if the legacy record.sh pipeline is recording."
   (when (file-exists-p aaron-record-pid-file)
     (let ((pid (string-trim
                 (with-temp-buffer
@@ -75,11 +119,101 @@ Set to nil if you want the consent warning for meeting recordings."
            (integerp (ignore-errors (string-to-number pid)))
            (eq 0 (call-process "kill" nil nil nil "-0" pid))))))
 
-;; ── Start recording ───────────────────────────────────────────────────────────
+(defun aaron/record--absalom-status ()
+  "Return (RECORDING-P . RECORDING-ID-OR-NIL) from the Absalom recorder."
+  (let ((out (with-output-to-string
+               (with-current-buffer standard-output
+                 (call-process aaron-absalom-bin nil t nil
+                               "record" "status")))))
+    (cond
+     ((string-match-p "status: recording" out)
+      (cons t (and (string-match "recording_id: \\([^\n]+\\)" out)
+                   (match-string 1 out))))
+     (t (cons nil nil)))))
 
-(defun aaron/record--start (mode)
-  "Start recording in MODE (\"meeting\", \"capture\", or \"dictate\").
-Signals an error if ffmpeg fails to start."
+(defun aaron/record--backend ()
+  "Return which backend is recording: absalom, legacy, or nil."
+  (let ((abs (aaron/record--absalom-status)))
+    (if (car abs)
+        'absalom
+      (if (aaron/record--legacy-active-p)
+          'legacy
+        nil))))
+
+;; ── Notifications ─────────────────────────────────────────────────────────────
+
+(defun aaron/record--notify (title message)
+  "Show a macOS notification (same channel as the old record.sh helper)."
+  (start-process "aaron-record-notify" nil "osascript" "-e"
+                 (format "display notification \"%s\" with title \"%s\""
+                         (replace-regexp-in-string "\"" "" message)
+                         title)))
+
+;; ── Absalom backend ───────────────────────────────────────────────────────────
+
+(defun aaron/record--absalom-start ()
+  "Start an Absalom meeting recording (mic + system stems, AEC by default)."
+  (let* ((ts (format-time-string "meeting-%Y%m%d-%H%M%S"))
+         (result (call-process aaron-absalom-bin nil nil nil
+                               "record" "start" ts)))
+    (if (eq result 0)
+        (progn
+          (message "Absalom recording started (%s)" ts)
+          (aaron/record--notify "Recorder" (format "Recording started (%s)" ts)))
+      (error "Failed to start Absalom recording (exit %d)" result))))
+
+(defun aaron/record--absalom-stop-command ()
+  "Build the async stop+transcribe shell command for Absalom."
+  (let ((bin aaron-absalom-bin)
+        (dir aaron-absalom-recordings-dir)
+        (names (mapconcat
+                (lambda (pair) (format "--names %s=%s" (car pair) (cdr pair)))
+                aaron-record-speaker-names
+                " ")))
+    (format "set -e
+%s record stop
+rid=$(ls -t %s | head -1)
+d=\"%s/$rid\"
+export COHERE_API_KEY=\"${COHERE_API_KEY:-$(cat %s 2>/dev/null)}\"
+%s transcribe \"$d\" %s
+echo \"TRANSCRIPT: $d/transcript-spliced.md\""
+            bin dir dir aaron-absalom-secrets-file bin names)))
+
+(defun aaron/record--absalom-async (label on-transcript)
+  "Stop the Absalom recording and transcribe, running LABEL async.
+ON-TRANSCRIPT takes the spliced transcript path once done."
+  (let* ((buf (generate-new-buffer (format " *absalom-%s*" label)))
+         (proc (start-process-shell-command
+                (format "absalom-%s" label) buf
+                (aaron/record--absalom-stop-command))))
+    (message "Absalom recording stopped. Transcribing (%s when done)..." label)
+    (set-process-sentinel
+     proc
+     (lambda (proc _event)
+       (let ((result (with-current-buffer (process-buffer proc)
+                       (buffer-string))))
+         (if (string-match "TRANSCRIPT: \\([^\n]+\\)" result)
+             (progn
+               (aaron/record--notify "Recorder" "Transcription complete")
+               (funcall on-transcript (match-string 1 result)))
+           (aaron/record--notify "Recorder" "Transcription failed")
+           (message "Absalom transcription failed: see buffer %s"
+                    (buffer-name (process-buffer proc)))))))))
+
+(defun aaron/record--absalom-discard ()
+  "Discard the active Absalom recording."
+  (let ((result (call-process aaron-absalom-bin nil nil nil
+                              "record" "discard")))
+    (if (eq result 0)
+        (progn
+          (message "Absalom recording discarded")
+          (aaron/record--notify "Recorder" "Recording discarded"))
+      (error "Failed to discard Absalom recording (exit %d)" result))))
+
+;; ── Legacy record.sh backend ──────────────────────────────────────────────────
+
+(defun aaron/record--legacy-start (mode)
+  "Start legacy recording in MODE (\"capture\" or \"dictate\")."
   (let* ((script (expand-file-name "record.sh" aaron-record-script-dir))
          (args (if aaron-record-skip-warning
                    (list script (format "--%s" mode) "--skip-warning")
@@ -89,11 +223,8 @@ Signals an error if ffmpeg fails to start."
           (message "Recording started (%s mode)" mode)
         (error "Failed to start recording (exit %d)" result)))))
 
-;; ── Stop recording ────────────────────────────────────────────────────────────
-
-(defun aaron/record--stop ()
-  "Stop recording and transcribe to disk. Non-blocking.
-macOS notification fires when transcription is complete."
+(defun aaron/record--legacy-stop ()
+  "Stop legacy recording and transcribe to disk. Non-blocking."
   (let ((proc (start-process "record-end" nil "bash"
                              (expand-file-name "record.sh" aaron-record-script-dir)
                              "--end")))
@@ -105,8 +236,8 @@ macOS notification fires when transcription is complete."
          ((string-match-p "^exited" event)
           (message "Transcription failed")))))))
 
-(defun aaron/record--discard ()
-  "Cancel recording and discard audio. Synchronous (fast)."
+(defun aaron/record--legacy-discard ()
+  "Cancel the legacy recording and discard audio. Synchronous (fast)."
   (let ((result (call-process "bash" nil nil nil
                               (expand-file-name "record.sh" aaron-record-script-dir)
                               "--discard")))
@@ -114,9 +245,8 @@ macOS notification fires when transcription is complete."
         (message "Recording discarded")
       (error "Failed to discard recording (exit %d)" result))))
 
-(defun aaron/record--end-and-yank ()
-  "Stop recording, transcribe, then yank transcript at point when done.
-Uses the buffer and position from when the command was invoked."
+(defun aaron/record--legacy-end-and-yank ()
+  "Stop the legacy recording, transcribe, then yank transcript at point."
   (let ((buf (current-buffer))
         (pt (point))
         (proc (start-process "record-end" nil "bash"
@@ -138,8 +268,8 @@ Uses the buffer and position from when the command was invoked."
          ((string-match-p "^exited" event)
           (message "Transcription failed")))))))
 
-(defun aaron/record--end-and-buffer ()
-  "Stop recording, transcribe, then open transcript in a buffer when done."
+(defun aaron/record--legacy-end-and-buffer ()
+  "Stop the legacy recording, transcribe, then open transcript in a buffer."
   (let ((proc (start-process "record-end" nil "bash"
                              (expand-file-name "record.sh" aaron-record-script-dir)
                              "--end")))
@@ -159,8 +289,25 @@ Uses the buffer and position from when the command was invoked."
 
 ;; ── Find and use most recent transcript ────────────────────────────────────────
 
-(defun aaron/record--latest-transcript ()
-  "Return path to most recently modified .txt file in transcripts dir, or nil."
+(defun aaron/record--latest-spliced ()
+  "Return path to most recently modified spliced transcript, or nil.
+Searches the Absalom recordings tree and the transcripts directory."
+  (let* ((files (append
+                 (when (file-directory-p aaron-absalom-recordings-dir)
+                   (directory-files-recursively
+                    aaron-absalom-recordings-dir "transcript-spliced\\.md\\'"))
+                 (when (file-directory-p aaron-record-transcripts-dir)
+                   (directory-files
+                    aaron-record-transcripts-dir t "transcript-spliced\\.md\\'")))))
+    (when files
+      (car (sort files
+                 (lambda (a b)
+                   (time-less-p
+                    (file-attribute-modification-time (file-attributes b))
+                    (file-attribute-modification-time (file-attributes a)))))))))
+
+(defun aaron/record--latest-legacy ()
+  "Return path to most recently modified legacy .txt transcript, or nil."
   (let* ((dir aaron-record-transcripts-dir)
          (files (when (file-directory-p dir)
                   (directory-files dir t "\\`[^.].*\\.txt\\'"))))
@@ -171,6 +318,11 @@ Uses the buffer and position from when the command was invoked."
                     (file-attribute-modification-time (file-attributes b))
                     (file-attribute-modification-time (file-attributes a)))))))))
 
+(defun aaron/record--latest-transcript ()
+  "Return the newest transcript, preferring Absalom spliced markdown."
+  (or (aaron/record--latest-spliced)
+      (aaron/record--latest-legacy)))
+
 (defun aaron/record--yank-latest ()
   "Insert most recent transcript at point."
   (let ((file (aaron/record--latest-transcript)))
@@ -178,7 +330,7 @@ Uses the buffer and position from when the command was invoked."
         (progn
           (insert-file-contents file)
           (message "Yanked: %s" (file-name-nondirectory file)))
-      (message "No transcripts found in %s" aaron-record-transcripts-dir))))
+      (message "No transcripts found"))))
 
 (defun aaron/record--open-latest ()
   "Open most recent transcript in a buffer."
@@ -187,7 +339,7 @@ Uses the buffer and position from when the command was invoked."
         (progn
           (find-file file)
           (message "Opened: %s" (file-name-nondirectory file)))
-      (message "No transcripts found in %s" aaron-record-transcripts-dir))))
+      (message "No transcripts found"))))
 
 ;; ── Minibuffer prompt when recording ──────────────────────────────────────────
 
@@ -197,71 +349,92 @@ Uses the buffer and position from when the command was invoked."
                  "Recording in progress. [e]nd [k]ill [b]uffer [y]ank [q]uit? "
                  '(?e ?k ?b ?y ?q))))
     (cond
-     ((eq choice ?e) (aaron/record--stop))
-     ((eq choice ?k) (aaron/record--discard))
-     ((eq choice ?b) (aaron/record--end-and-buffer))
-     ((eq choice ?y) (aaron/record--end-and-yank))
+     ((eq choice ?e) (aaron/record-end))
+     ((eq choice ?k) (aaron/record-kill))
+     ((eq choice ?b) (aaron/record-end-and-buffer))
+     ((eq choice ?y) (aaron/record-yank))
      ((eq choice ?q) (message "Cancelled")))))
 
 ;; ── Public commands ───────────────────────────────────────────────────────────
 
-(defun aaron/record--start-or-prompt (mode)
-  "If not recording, start in MODE. If recording, prompt for stop action."
-  (if (aaron/record--active-p)
-      (aaron/record--prompt-stop)
-    (aaron/record--start mode)))
+(defun aaron/record--start-or-prompt (legacy-mode)
+  "If not recording, start meeting (Absalom) or LEGACY-MODE capture.
+If recording, prompt for the stop action."
+  (pcase (aaron/record--backend)
+    ('absalom (aaron/record--prompt-stop))
+    ('legacy (aaron/record--prompt-stop))
+    (_ (if (eq legacy-mode 'meeting)
+           (aaron/record--absalom-start)
+         (aaron/record--legacy-start (symbol-name legacy-mode))))))
 
 (defun aaron/record-meeting ()
-  "Start meeting recording, or prompt stop action if recording."
+  "Start Absalom meeting recording, or prompt stop action if recording."
   (interactive)
-  (aaron/record--start-or-prompt "meeting"))
+  (aaron/record--start-or-prompt 'meeting))
 
 (defun aaron/record-capture ()
-  "Start capture recording, or prompt stop action if recording."
+  "Start legacy capture recording, or prompt stop action if recording."
   (interactive)
-  (aaron/record--start-or-prompt "capture"))
+  (aaron/record--start-or-prompt 'capture))
 
 (defun aaron/record-dictate ()
-  "Start dictation recording, or prompt stop action if recording."
+  "Start legacy dictate recording, or prompt stop action if recording."
   (interactive)
-  (aaron/record--start-or-prompt "dictate"))
+  (aaron/record--start-or-prompt 'dictate))
 
 (defun aaron/record-dwim ()
   "DWIM: start meeting recording, or prompt stop action if recording."
   (interactive)
-  (aaron/record--start-or-prompt "meeting"))
+  (aaron/record--start-or-prompt 'meeting))
 
 (defun aaron/record-end ()
-  "Stop recording and transcribe to disk.
-Does nothing (with message) if no recording is in progress."
+  "Stop recording and transcribe to disk (backend-aware)."
   (interactive)
-  (if (aaron/record--active-p)
-      (aaron/record--stop)
-    (message "No recording in progress")))
+  (pcase (aaron/record--backend)
+    ('absalom (aaron/record--absalom-async
+               "end" (lambda (file) (message "Transcript ready: %s" file))))
+    ('legacy (aaron/record--legacy-stop))
+    (_ (message "No recording in progress"))))
 
 (defun aaron/record-kill ()
-  "Cancel recording and discard audio.
-Does nothing (with message) if no recording is in progress."
+  "Cancel recording and discard audio (backend-aware)."
   (interactive)
-  (if (aaron/record--active-p)
-      (aaron/record--discard)
-    (message "No recording in progress")))
+  (pcase (aaron/record--backend)
+    ('absalom (aaron/record--absalom-discard))
+    ('legacy (aaron/record--legacy-discard))
+    (_ (message "No recording in progress"))))
 
 (defun aaron/record-end-and-buffer ()
   "Stop recording, transcribe, open in buffer when done.
 If not recording, opens most recent existing transcript."
   (interactive)
-  (if (aaron/record--active-p)
-      (aaron/record--end-and-buffer)
-    (aaron/record--open-latest)))
+  (pcase (aaron/record--backend)
+    ('absalom (aaron/record--absalom-async
+               "buffer"
+               (lambda (file)
+                 (with-current-buffer (find-file-noselect file)
+                   (display-buffer (current-buffer))
+                   (message "Transcript opened in buffer")))))
+    ('legacy (aaron/record--legacy-end-and-buffer))
+    (_ (aaron/record--open-latest))))
 
 (defun aaron/record-yank ()
   "Stop recording, transcribe, yank at point when done.
 If not recording, yanks most recent existing transcript."
   (interactive)
-  (if (aaron/record--active-p)
-      (aaron/record--end-and-yank)
-    (aaron/record--yank-latest)))
+  (pcase (aaron/record--backend)
+    ('absalom (let ((buf (current-buffer))
+                    (pt (point)))
+                (aaron/record--absalom-async
+                 "yank"
+                 (lambda (file)
+                   (with-current-buffer buf
+                     (save-excursion
+                       (goto-char pt)
+                       (insert-file-contents file))
+                     (message "Transcript yanked at point"))))))
+    ('legacy (aaron/record--legacy-end-and-yank))
+    (_ (aaron/record--yank-latest))))
 
 (defun aaron/record-paste ()
   "Alias for `aaron/record-yank' (for Vim-brain muscle memory)."

@@ -57,7 +57,7 @@ secrets and runtime state are excluded (see [Secrets](#secrets)).
 5. `user-config.el` runs top-level forms, then `(with-eval-after-load 'org …)`
    fires when Org finally loads (Spacemacs lazy-loads it). Capture templates
    are loaded at the tail of that block (user-config.el:332), after
-   `org-directory` is set (user-config.el:300 → `~/org/my-org/`).
+   `org-directory` is set (user-config.el:300 → `~/.radar/workspace/`).
 
 ## The tangle contract (most important invariant)
 
@@ -80,9 +80,8 @@ warn).
 - `~/source/agent-shell/`     — agent-shell package (layers/agent-shell/packages.el:5).
 - `~/source/org-live/`        — org-live preview (user-config.el:406).
 - `~/source/cohere-css/`      — cohere theme for org-live (user-config.el:412).
-- `~/org/my-org/cos/`         — `aaron-cos-commands` (user-config.el:428-429).
 - `~/.emacs.d/private/beancount-mode/` — beancount (user-config.el:453-455).
-- `~/org/my-org/`             — `my/org-home`, the Org root / single source of
+- `~/.radar/workspace/`      — `my/org-home`, the Org root / single source of
                                  truth for notes (user-config.el:153).
 
 CLI tools invoked: `duckdb`, `bq`, `mmdc` (mermaid), `bb` (babashka clojure),
@@ -133,6 +132,11 @@ not `.gitignore` — keep it excluded if you touch that file.
   `agent-shell-opencode-make-agent-config` being defined first.
 - `default-directory` is forced to `~/` at user-init (init.el:626) so
   `find-file` from a daemon frame doesn't inherit a weird cwd.
+- `aaron-record.el` resolves `record.sh` through `aaron-record-script-dir` in
+  order: radar-installed `~/.radar/core/scripts/record` (installer-owned),
+  legacy `~/org/my-org/scripts`, then `my/org-home`-based scripts. Editing the
+  defcustom default requires recompiling the stale `.elc` and reloading
+  (`(load "aaron-record")`) in the live session.
 - Server mode: `dotspacemacs-enable-server` and `dotspacemacs-persistent-server`
   are both `t` (init.el:512,523) — Emacs server survives `delete-frame`.
 

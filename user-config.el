@@ -129,6 +129,33 @@
               (local-set-key (kbd "RET") 'cider-repl-newline-and-indent)
               (local-set-key (kbd "C-RET") 'cider-repl-return))))
 
+;; Insert the current timestamp at point, down to seconds. Sits next to the
+  ;; Spacemacs date keys (SPC m d t / SPC m d T = org-time-stamp[-inactive]),
+  ;; with the same lowercase-active / uppercase-inactive convention.
+  (defun my/org-insert-time-stamp-seconds (&optional inactive)
+    "Insert the current timestamp at point, down to seconds.
+Like `org-time-stamp' but always uses the current time and keeps
+seconds. With INACTIVE (\\[universal-argument]) insert the
+bracketed [inactive] form instead of <>."
+    (interactive "P")
+    (insert (format-time-string
+             (if inactive
+                 "[%Y-%m-%d %a %H:%M:%S]"
+               "<%Y-%m-%d %a %H:%M:%S>"))))
+
+  (defun my/org-insert-time-stamp-seconds-inactive ()
+    "Insert the current inactive timestamp at point, down to seconds."
+    (interactive)
+    (my/org-insert-time-stamp-seconds 'inactive))
+
+  (spacemacs/set-leader-keys-for-major-mode 'org-mode
+    "dn" #'my/org-insert-time-stamp-seconds
+    "dN" #'my/org-insert-time-stamp-seconds-inactive)
+
+  (which-key-add-major-mode-key-based-replacements 'org-mode
+    "dn" "timestamp now (seconds)"
+    "dN" "inactive timestamp now (seconds)")
+
 ;; Access Python virtual environment keybindings from org-mode
 (add-to-list 'spacemacs--python-pipenv-modes 'org-mode)
 
@@ -147,7 +174,7 @@
 (add-hook 'ess-r-mode-hook (lambda () (flycheck-mode -1)))
 
 ;; Org root (single source of truth)
-(defconst my/org-home "~/org/my-org/"
+(defconst my/org-home "~/.radar/workspace/"
   "Root directory for Org files on this machine.")
 
 (unless (file-directory-p my/org-home)
@@ -318,7 +345,7 @@
         org-startup-with-inline-images t
         org-agenda-custom-commands '()
 
-        org-roam-directory (expand-file-name "roam/" org-directory)
+        org-roam-directory (expand-file-name "library/" org-directory)
         org-roam-completion-everywhere t
         org-roam-db-gc-threshold most-positive-fixnum
         org-roam-node-display-template (concat "${title:*} " (propertize "${tags:20}" 'face 'org-tag)))
@@ -420,9 +447,6 @@
     "P l" #'org-live-keystroke-preview
     "P t" #'org-live-cycle-theme))
 
-(add-to-list 'load-path (expand-file-name "~/org/my-org/cos"))
-(require 'aaron-cos-commands)
-
 (add-to-list 'load-path "~/.spacemacs.d/elisp/aaron-record/")
 (require 'aaron-record)
 
@@ -439,6 +463,114 @@
 
 (which-key-add-key-based-replacements
   "SPC R" "record")
+
+;; Volume control via the shared vol binary (canonical source:
+ ;; ~/source/radar/assets/record/vol.swift). skhd shares the state file, so
+ ;; all surfaces (skhd keys, Emacs, radar workers) stay in sync. Mute is a
+ ;; script-side toggle (vol mute); SPC V 0 is a hard zero.
+ (defconst my/vol-bin "/opt/homebrew/bin/vol"
+   "Volume binary, shared with skhd and radar.")
+
+ (defun my/vol-cmd (&rest args)
+   "Run the vol binary with ARGS and echo the resulting level."
+   (let* ((out (with-output-to-string
+                 (apply #'call-process my/vol-bin nil standard-output nil args)))
+          (vol (string-trim out)))
+     (if (string-empty-p vol)
+         (user-error "vol %s failed" args)
+       (message "Volume: %s%%" vol)
+       vol)))
+
+ (defun my/vol-up () (interactive) (my/vol-cmd "up"))
+ (defun my/vol-down () (interactive) (my/vol-cmd "down"))
+ (defun my/vol-set-percent (percent)
+   (interactive "NVolume percent: ")
+   (my/vol-cmd "set" (number-to-string percent)))
+ (defun my/vol-mute-toggle () (interactive) (my/vol-cmd "mute"))
+ (defun my/vol-max () (interactive) (my/vol-set-percent 100))
+ (defun my/vol-get () (interactive) (my/vol-cmd "get"))
+
+ (spacemacs|define-transient-state volume
+   :title "Volume"
+   :doc "
+[u/k/+] up 10        [d/j/-] down 10      [m/x] mute toggle
+[0-9] set level      [M/X] max            [g] show level
+[q] quit"
+   :bindings
+   ("u" my/vol-up)
+   ("k" my/vol-up)
+   ("+" my/vol-up)
+   ("d" my/vol-down)
+   ("j" my/vol-down)
+   ("-" my/vol-down)
+   ("m" my/vol-mute-toggle)
+   ("x" my/vol-mute-toggle)
+   ("M" my/vol-max)
+   ("X" my/vol-max)
+   ("0" (lambda () (interactive) (my/vol-set-percent 0)))
+   ("1" (lambda () (interactive) (my/vol-set-percent 10)))
+   ("2" (lambda () (interactive) (my/vol-set-percent 20)))
+   ("3" (lambda () (interactive) (my/vol-set-percent 30)))
+   ("4" (lambda () (interactive) (my/vol-set-percent 40)))
+   ("5" (lambda () (interactive) (my/vol-set-percent 50)))
+   ("6" (lambda () (interactive) (my/vol-set-percent 60)))
+   ("7" (lambda () (interactive) (my/vol-set-percent 70)))
+   ("8" (lambda () (interactive) (my/vol-set-percent 80)))
+   ("9" (lambda () (interactive) (my/vol-set-percent 90)))
+   ("g" my/vol-get)
+   ("q" nil :exit t)
+   ("<escape>" nil :exit t))
+
+ (spacemacs/declare-prefix "V" "volume")
+ (spacemacs/set-leader-keys
+   "V u" #'my/vol-up
+   "V k" #'my/vol-up
+   "V +" #'my/vol-up
+   "V d" #'my/vol-down
+   "V j" #'my/vol-down
+   "V -" #'my/vol-down
+   "V m" #'my/vol-mute-toggle
+   "V x" #'my/vol-mute-toggle
+   "V M" #'my/vol-max
+   "V X" #'my/vol-max
+   "V g" #'my/vol-get
+   "V V" 'spacemacs/volume-transient-state/body
+   ;; Constant-only lambdas: user-config.el has no lexical-binding cookie.
+   "V 0" (lambda () (interactive) (my/vol-set-percent 0))
+   "V 1" (lambda () (interactive) (my/vol-set-percent 10))
+   "V 2" (lambda () (interactive) (my/vol-set-percent 20))
+   "V 3" (lambda () (interactive) (my/vol-set-percent 30))
+   "V 4" (lambda () (interactive) (my/vol-set-percent 40))
+   "V 5" (lambda () (interactive) (my/vol-set-percent 50))
+   "V 6" (lambda () (interactive) (my/vol-set-percent 60))
+   "V 7" (lambda () (interactive) (my/vol-set-percent 70))
+   "V 8" (lambda () (interactive) (my/vol-set-percent 80))
+   "V 9" (lambda () (interactive) (my/vol-set-percent 90)))
+
+ (which-key-add-key-based-replacements
+   "SPC V" "volume"
+   "SPC V u" "vol up 10"
+   "SPC V k" "vol up 10"
+   "SPC V +" "vol up 10"
+   "SPC V d" "vol down 10"
+   "SPC V j" "vol down 10"
+   "SPC V -" "vol down 10"
+   "SPC V m" "vol mute toggle"
+   "SPC V x" "vol mute toggle"
+   "SPC V M" "vol max"
+   "SPC V X" "vol max"
+   "SPC V g" "vol show level"
+   "SPC V V" "vol modal"
+   "SPC V 0" "vol 0%"
+   "SPC V 1" "vol 10%"
+   "SPC V 2" "vol 20%"
+   "SPC V 3" "vol 30%"
+   "SPC V 4" "vol 40%"
+   "SPC V 5" "vol 50%"
+   "SPC V 6" "vol 60%"
+   "SPC V 7" "vol 70%"
+   "SPC V 8" "vol 80%"
+   "SPC V 9" "vol 90%")
 
 (with-eval-after-load 'cider
   ;; Just the project name in REPL buffer like *clj:my-project*

@@ -1,8 +1,16 @@
 ;;; packages.el --- agent-shell layer packages  -*- lexical-binding: t; -*-
 
+(defvar agent-shell-line-numbers 'visual
+  "Line number type to use in agent-shell buffers.
+
+Value is passed to `display-line-numbers' (nil, t, \\='relative, \\='visual)
+and overrides the global `dotspacemacs-line-numbers' type in agent-shell
+buffers.")
+
 (defconst agent-shell-packages
   '(
-    (agent-shell :location "~/source/agent-shell")
+    (agent-shell :location "~/source/agent-shell"
+                :variables agent-shell-line-numbers 'relative)
     shell-maker
     acp))
 
@@ -21,6 +29,8 @@
 github-copilot, llm-client, openai, whisper layers). agent-shell
 takes the `a' sub-prefix."
   (use-package agent-shell
+    :hook (agent-shell-mode . (lambda ()
+                             (setq-local display-line-numbers-type agent-shell-line-numbers)))
     :config
     (setq agent-shell-opencode-environment
            (agent-shell-make-environment-variables
