@@ -299,6 +299,7 @@ bracketed [inactive] form instead of <>."
        `(org-code ((t (:inherit fixed-pitch))))
        `(org-verbatim ((t (:inherit fixed-pitch))))
        `(org-table ((t (:inherit fixed-pitch))))
+       `(org-formula ((t (:inherit fixed-pitch))))
        `(org-meta-line ((t (:inherit fixed-pitch))))
        `(org-checkbox ((t (:inherit fixed-pitch))))
        `(org-special-keyword ((t (:inherit fixed-pitch))))
@@ -428,6 +429,29 @@ bracketed [inactive] form instead of <>."
 
 (my/org-agenda-files-refresh)
 (add-hook 'org-roam-find-file-hook #'my/org-agenda-files-refresh)
+
+;; Push/jump positions on the org mark ring: C-c % drops a marker, C-c &
+;; cycles back (org-insert-footnote pushes one automatically). These put
+;; the pair under the SPC m m submenu.
+(with-eval-after-load 'org
+  ;; declare-prefix-for-mode INCLUDES the mode leader "m" (it strips the
+  ;; first m itself); set-leader-keys-for-major-mode EXCLUDES it.
+  (spacemacs/declare-prefix-for-mode 'org-mode "mm" "org-mark")
+  (spacemacs/declare-prefix-for-mode 'org-mode "mmr" "ring")
+  (spacemacs/set-leader-keys-for-major-mode 'org-mode
+    "mrg" 'org-mark-ring-goto
+    "mrp" 'org-mark-ring-push
+    "ms"  'org-mark-subtree
+    "me"  'org-mark-element))
+
+;; org-table-align measures displayed width relative to the default face.
+;; Under variable-pitch-mode, characters that no keyword fonts (notably the
+;; padding spaces inside table lines) render in the variable-pitch font and
+;; rows drift. org's own table-formula rule can also drop org-formula on
+;; padding. Appending org-table's mono font to every character in table
+;; lines keeps the whole row on one monospace font, so the pipes line up.
+(font-lock-add-keywords 'org-mode
+  '(("^[ \t]*|.*" (0 'org-table append))))
 
 (use-package org-live
   :load-path "~/source/org-live"
