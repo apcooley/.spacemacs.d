@@ -186,6 +186,19 @@ overridden =SPC m c P= keybinding below.
       "c P" #'markdown-preview-mode))
 #+end_src
 
+** Markdown export via pandoc
+markdown-mode's preview/export commands (=C-c C-c p=, =C-c C-c e=) pipe the
+buffer through =markdown-command= and then search the HTML output for =<body>=
+tags. The default =markdown= binary is not installed and its HTML shape does
+not match the filter, which fails with "Search failed: no matching tag
+found." Point it at pandoc (Homebrew) with standalone HTML output.
+
+#+begin_src emacs-lisp :tangle yes
+  ;; Export/preview markdown via pandoc; -s gives standalone HTML with the
+  ;; <body> tags markdown-mode's export filter expects
+  (setq markdown-command "pandoc -f markdown -t html5 -s")
+#+end_src
+
 ** org-reveal helpers
 #+begin_src emacs-lisp :tangle yes
   ;; For use with org-reveal

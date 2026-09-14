@@ -81,6 +81,10 @@
   (spacemacs/set-leader-keys-for-major-mode 'gfm-mode
     "c P" #'markdown-preview-mode))
 
+;; Export/preview markdown via pandoc; -s gives standalone HTML with the
+;; <body> tags markdown-mode's export filter expects
+(setq markdown-command "pandoc -f markdown -t html5 -s")
+
 ;; For use with org-reveal
 (with-eval-after-load 'sgml-mode
   (require 'emmet-mode)
