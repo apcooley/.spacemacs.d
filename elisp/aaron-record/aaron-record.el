@@ -95,8 +95,10 @@ Set to nil if you want the consent warning for meeting recordings."
 
 (defcustom aaron-absalom-secrets-file
   (expand-file-name "~/.secrets/cohere-api-key")
-  "File holding the Cohere API key for transcription.
-Read into COHERE_API_KEY for the async transcribe process only; never logged."
+  "Last-resort fallback holding the Cohere API key for transcription.
+The stop command resolves COHERE_API_KEY from the environment, then the radar
+secrets 1Password item (op read), then this file. Read into COHERE_API_KEY for
+the async transcribe process only; never logged."
   :type 'file
   :group 'aaron-record)
 
@@ -174,7 +176,7 @@ Read into COHERE_API_KEY for the async transcribe process only; never logged."
 %s record stop
 rid=$(ls -t %s | head -1)
 d=\"%s/$rid\"
-export COHERE_API_KEY=\"${COHERE_API_KEY:-$(cat %s 2>/dev/null)}\"
+export COHERE_API_KEY=\"${COHERE_API_KEY:-$(op read 'op://pj3jbb7sc53jweh5xbyszruhnq/g6ucf4becljhx5coqgtxxgcgba/credential' 2>/dev/null || cat %s 2>/dev/null)}\"
 %s transcribe \"$d\" %s
 echo \"TRANSCRIPT: $d/transcript-spliced.md\""
             bin dir dir aaron-absalom-secrets-file bin names)))
