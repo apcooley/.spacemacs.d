@@ -653,6 +653,7 @@ See =cos/kb/meeting-recording.md= for the full architecture.
 | SPC R c | Start capture recording (or prompt stop action) |
 | SPC R d | Start dictation recording (or prompt stop)      |
 | SPC R R | DWIM: start meeting (or prompt stop)            |
+| SPC R s | Show recording status (state, label, elapsed)   |
 | SPC R e | End + transcribe to disk                         |
 | SPC R k | Kill/discard recording                           |
 | SPC R b | End + transcribe + open in buffer (async)       |
@@ -668,6 +669,7 @@ See =cos/kb/meeting-recording.md= for the full architecture.
     "R c" #'aaron/record-capture
     "R d" #'aaron/record-dictate
     "R R" #'aaron/record-dwim
+    "R s" #'aaron/record-status
     "R e" #'aaron/record-end
     "R k" #'aaron/record-kill
     "R b" #'aaron/record-end-and-buffer

@@ -26,6 +26,7 @@
 ;;   SPC R c     Start capture recording, legacy (or prompt stop)
 ;;   SPC R d     Start dictation recording, legacy (or prompt stop)
 ;;   SPC R R     DWIM: start meeting (or prompt stop)
+;;   SPC R s     Show recording status (state, label, elapsed time)
 ;;   SPC R e     End + transcribe to disk (or "no recording" message)
 ;;   SPC R k     Kill/discard recording (or "no recording" message)
 ;;   SPC R b     End + transcribe + open spliced transcript in buffer (async)
@@ -40,6 +41,7 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'iso8601)
 
 ;; ── Configuration ─────────────────────────────────────────────────────────────
 
@@ -121,17 +123,57 @@ the async transcribe process only; never logged."
            (integerp (ignore-errors (string-to-number pid)))
            (eq 0 (call-process "kill" nil nil nil "-0" pid))))))
 
+(defun aaron/record--absalom-status-output ()
+  "Return the raw output of `absalom record status', or nil.
+Nil means the CLI is missing, not executable, or exited non-zero."
+  (when (and (file-exists-p aaron-absalom-bin)
+             (file-executable-p aaron-absalom-bin))
+    (with-temp-buffer
+      (when (eq 0 (ignore-errors
+                    (call-process aaron-absalom-bin nil t nil
+                                  "record" "status")))
+        (buffer-string)))))
+
+(defun aaron/record--status-fields ()
+  "Return the Absalom recorder status as an alist of (KEY . VALUE).
+`absalom record status' prints one `key: value' pair per line.
+Returns nil when the CLI is unavailable."
+  (let ((output (aaron/record--absalom-status-output)))
+    (when output
+      (let (fields)
+        (dolist (line (split-string output "\n" t))
+          (when (string-match "\\`\\([a-z_]+\\):[ \t]*\\(.*\\)\\'" line)
+            (push (cons (match-string 1 line)
+                        (string-trim (match-string 2 line)))
+                  fields)))
+        (nreverse fields)))))
+
+(defun aaron/record--absalom-state ()
+  "Return the Absalom recorder state string, or nil.
+Possible values are \"recording\", \"stale\", and \"inactive\"."
+  (cdr (assoc "status" (aaron/record--status-fields))))
+
 (defun aaron/record--absalom-status ()
   "Return (RECORDING-P . RECORDING-ID-OR-NIL) from the Absalom recorder."
-  (let ((out (with-output-to-string
-               (with-current-buffer standard-output
-                 (call-process aaron-absalom-bin nil t nil
-                               "record" "status")))))
-    (cond
-     ((string-match-p "status: recording" out)
-      (cons t (and (string-match "recording_id: \\([^\n]+\\)" out)
-                   (match-string 1 out))))
-     (t (cons nil nil)))))
+  (let* ((fields (aaron/record--status-fields))
+         (state (cdr (assoc "status" fields))))
+    (cons (equal state "recording")
+          (and (equal state "recording")
+               (cdr (assoc "recording_id" fields))))))
+
+(defun aaron/record--format-duration (seconds)
+  "Format SECONDS as a compact duration string."
+  (let ((secs (max 0 (floor seconds))))
+    (cond ((< secs 60) (format "%ds" secs))
+          ((< secs 3600) (format "%dm %02ds" (/ secs 60) (% secs 60)))
+          (t (format "%dh %02dm" (/ secs 3600) (/ (% secs 3600) 60))))))
+
+(defun aaron/record--elapsed-seconds (started-at)
+  "Return whole seconds elapsed since ISO 8601 STARTED-AT, or nil."
+  (condition-case nil
+      (max 0 (floor (- (float-time)
+                       (float-time (encode-time (iso8601-parse started-at))))))
+    (error nil)))
 
 (defun aaron/record--backend ()
   "Return which backend is recording: absalom, legacy, or nil."
@@ -389,6 +431,38 @@ If recording, prompt for the stop action."
   (interactive)
   (aaron/record--start-or-prompt 'meeting))
 
+(defun aaron/record-status ()
+  "Show the current recording status.
+Reports the Absalom recorder state with the recording label, elapsed
+time, and output directory, and falls back to the legacy record.sh
+pipeline when Absalom is not recording."
+  (interactive)
+  (let* ((fields (aaron/record--status-fields))
+         (state (cdr (assoc "status" fields)))
+         (id (cdr (assoc "recording_id" fields)))
+         (started (cdr (assoc "started_at" fields)))
+         (pid (cdr (assoc "pid" fields)))
+         (root (cdr (assoc "root" fields))))
+    (cond
+     ((equal state "recording")
+      (let ((elapsed (and started (aaron/record--elapsed-seconds started))))
+        (message "Absalom recording: %s (%s elapsed, pid %s)%s"
+                 id
+                 (if elapsed (aaron/record--format-duration elapsed) "unknown")
+                 (or pid "?")
+                 (if root (format "\n%s" root) ""))))
+     ((equal state "stale")
+      (message "Absalom state is stale: %s (pid %s is gone).\nDiscard the partial audio with SPC R k."
+               id (or pid "?")))
+     ((aaron/record--legacy-active-p)
+      (message "Legacy record.sh recording is active (pid file %s)."
+               aaron-record-pid-file))
+     ((null fields)
+      (message "Absalom status unavailable (%s missing or failing); no recording in progress."
+               aaron-absalom-bin))
+     (t
+      (message "No recording in progress (Absalom %s)." (or state "inactive"))))))
+
 (defun aaron/record-end ()
   "Stop recording and transcribe to disk (backend-aware)."
   (interactive)
@@ -396,15 +470,20 @@ If recording, prompt for the stop action."
     ('absalom (aaron/record--absalom-async
                "end" (lambda (file) (message "Transcript ready: %s" file))))
     ('legacy (aaron/record--legacy-stop))
-    (_ (message "No recording in progress"))))
+    (_ (if (equal (aaron/record--absalom-state) "stale")
+           (message "Absalom state is stale; discard it with SPC R k")
+         (message "No recording in progress")))))
 
 (defun aaron/record-kill ()
-  "Cancel recording and discard audio (backend-aware)."
+  "Cancel recording and discard audio (backend-aware).
+Also clears a stale Absalom state left behind by a crashed recorder."
   (interactive)
   (pcase (aaron/record--backend)
     ('absalom (aaron/record--absalom-discard))
     ('legacy (aaron/record--legacy-discard))
-    (_ (message "No recording in progress"))))
+    (_ (if (equal (aaron/record--absalom-state) "stale")
+           (aaron/record--absalom-discard)
+         (message "No recording in progress")))))
 
 (defun aaron/record-end-and-buffer ()
   "Stop recording, transcribe, open in buffer when done.

@@ -483,6 +483,7 @@ bracketed [inactive] form instead of <>."
   "R c" #'aaron/record-capture
   "R d" #'aaron/record-dictate
   "R R" #'aaron/record-dwim
+  "R s" #'aaron/record-status
   "R e" #'aaron/record-end
   "R k" #'aaron/record-kill
   "R b" #'aaron/record-end-and-buffer
