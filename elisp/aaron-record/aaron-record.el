@@ -267,18 +267,40 @@ ON-TRANSCRIPT takes the spliced transcript path once done."
           (message "Recording started (%s mode)" mode)
         (error "Failed to start recording (exit %d)" result)))))
 
+(defun aaron/record--legacy-end-async (label on-transcript)
+  "Run record.sh --end asynchronously, then call ON-TRANSCRIPT with the new file.
+LABEL names the process buffer. The path is parsed from the transcription
+output, so a fresh dictation is used instead of whatever happens to be the
+newest transcript on disk."
+  (let* ((script (expand-file-name "record.sh" aaron-record-script-dir))
+         (buf (generate-new-buffer (format " *record-%s*" label)))
+         (proc (start-process "record-end" buf "bash" script "--end")))
+    (message "Recording stopped. Transcribing...")
+    (set-process-sentinel
+     proc
+     (lambda (proc event)
+       (cond
+        ((string-match-p "^finished" event)
+         (let* ((out (with-current-buffer (process-buffer proc)
+                       (buffer-string)))
+                (file (when (string-match
+                             "Transcript saved to:[ \t]*\n?[ \t]*\\([^ \n]+\\)"
+                             out)
+                        (string-trim (match-string 1 out)))))
+           (unless (and file (file-exists-p file))
+             (setq file (aaron/record--latest-legacy)))
+           (if file
+               (funcall on-transcript file)
+             (message "No transcript found after transcription"))))
+        ((string-match-p "^exited" event)
+         (message "Transcription failed; see %s" (buffer-name (process-buffer proc)))
+         (display-buffer (process-buffer proc))))))))
+
 (defun aaron/record--legacy-stop ()
   "Stop legacy recording and transcribe to disk. Non-blocking."
-  (let ((proc (start-process "record-end" nil "bash"
-                             (expand-file-name "record.sh" aaron-record-script-dir)
-                             "--end")))
-    (set-process-sentinel proc
-      (lambda (_proc event)
-        (cond
-         ((string-match-p "^finished" event)
-          (message "Transcription complete"))
-         ((string-match-p "^exited" event)
-          (message "Transcription failed")))))))
+  (aaron/record--legacy-end-async
+   "end"
+   (lambda (file) (message "Transcript ready: %s" file))))
 
 (defun aaron/record--legacy-discard ()
   "Cancel the legacy recording and discard audio. Synchronous (fast)."
@@ -292,44 +314,24 @@ ON-TRANSCRIPT takes the spliced transcript path once done."
 (defun aaron/record--legacy-end-and-yank ()
   "Stop the legacy recording, transcribe, then yank transcript at point."
   (let ((buf (current-buffer))
-        (pt (point))
-        (proc (start-process "record-end" nil "bash"
-                             (expand-file-name "record.sh" aaron-record-script-dir)
-                             "--end")))
-    (message "Recording stopped. Transcribing (will yank when done)...")
-    (set-process-sentinel proc
-      (lambda (_proc event)
-        (cond
-         ((string-match-p "^finished" event)
-          (let ((file (aaron/record--latest-transcript)))
-            (if file
-                (with-current-buffer buf
-                  (save-excursion
-                    (goto-char pt)
-                    (insert-file-contents file))
-                  (message "Transcript yanked at point"))
-              (message "No transcript found after transcription"))))
-         ((string-match-p "^exited" event)
-          (message "Transcription failed")))))))
+        (pt (point)))
+    (aaron/record--legacy-end-async
+     "yank"
+     (lambda (file)
+       (with-current-buffer buf
+         (save-excursion
+           (goto-char pt)
+           (insert-file-contents file))
+         (message "Transcript yanked at point"))))))
 
 (defun aaron/record--legacy-end-and-buffer ()
   "Stop the legacy recording, transcribe, then open transcript in a buffer."
-  (let ((proc (start-process "record-end" nil "bash"
-                             (expand-file-name "record.sh" aaron-record-script-dir)
-                             "--end")))
-    (message "Recording stopped. Transcribing (will open buffer when done)...")
-    (set-process-sentinel proc
-      (lambda (_proc event)
-        (cond
-         ((string-match-p "^finished" event)
-          (let ((file (aaron/record--latest-transcript)))
-            (if file
-                (with-current-buffer (find-file-noselect file)
-                  (display-buffer (current-buffer))
-                  (message "Transcript opened in buffer"))
-              (message "No transcript found after transcription"))))
-         ((string-match-p "^exited" event)
-          (message "Transcription failed")))))))
+  (aaron/record--legacy-end-async
+   "buffer"
+   (lambda (file)
+     (with-current-buffer (find-file-noselect file)
+       (display-buffer (current-buffer))
+       (message "Transcript opened in buffer")))))
 
 ;; ── Find and use most recent transcript ────────────────────────────────────────
 
@@ -363,9 +365,20 @@ Searches the Absalom recordings tree and the transcripts directory."
                     (file-attribute-modification-time (file-attributes a)))))))))
 
 (defun aaron/record--latest-transcript ()
-  "Return the newest transcript, preferring Absalom spliced markdown."
-  (or (aaron/record--latest-spliced)
-      (aaron/record--latest-legacy)))
+  "Return the most recently modified transcript of any kind.
+Spliced meeting transcripts and legacy dictate/capture transcripts are
+compared by modification time, so a fresh dictation beats an older meeting."
+  (let ((spliced (aaron/record--latest-spliced))
+        (legacy (aaron/record--latest-legacy)))
+    (cond
+     ((and spliced legacy)
+      (if (time-less-p
+           (file-attribute-modification-time (file-attributes legacy))
+           (file-attribute-modification-time (file-attributes spliced)))
+          spliced
+        legacy))
+     (spliced spliced)
+     (legacy legacy))))
 
 (defun aaron/record--yank-latest ()
   "Insert most recent transcript at point."
