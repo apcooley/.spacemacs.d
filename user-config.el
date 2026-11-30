@@ -480,7 +480,6 @@ bracketed [inactive] form instead of <>."
 
 (spacemacs/set-leader-keys
   "R m" #'aaron/record-meeting
-  "R c" #'aaron/record-capture
   "R d" #'aaron/record-dictate
   "R R" #'aaron/record-dwim
   "R s" #'aaron/record-status

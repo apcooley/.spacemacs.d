@@ -23,7 +23,6 @@
 ;;
 ;; Keymap (SPC R):
 ;;   SPC R m     Start meeting recording via Absalom (or prompt stop if recording)
-;;   SPC R c     Start capture recording, legacy (or prompt stop)
 ;;   SPC R d     Start dictation recording, legacy (or prompt stop)
 ;;   SPC R R     DWIM: start meeting (or prompt stop)
 ;;   SPC R s     Show recording status (state, label, elapsed time)
@@ -415,7 +414,7 @@ compared by modification time, so a fresh dictation beats an older meeting."
 ;; ── Public commands ───────────────────────────────────────────────────────────
 
 (defun aaron/record--start-or-prompt (legacy-mode)
-  "If not recording, start meeting (Absalom) or LEGACY-MODE capture.
+  "If not recording, start meeting (Absalom) or LEGACY-MODE dictation.
 If recording, prompt for the stop action."
   (pcase (aaron/record--backend)
     ('absalom (aaron/record--prompt-stop))
@@ -428,11 +427,6 @@ If recording, prompt for the stop action."
   "Start Absalom meeting recording, or prompt stop action if recording."
   (interactive)
   (aaron/record--start-or-prompt 'meeting))
-
-(defun aaron/record-capture ()
-  "Start legacy capture recording, or prompt stop action if recording."
-  (interactive)
-  (aaron/record--start-or-prompt 'capture))
 
 (defun aaron/record-dictate ()
   "Start legacy dictate recording, or prompt stop action if recording."
